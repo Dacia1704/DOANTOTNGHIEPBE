@@ -20,7 +20,7 @@ import com.tamdaptit.rentalmanagement.identity.repository.UserRoleRepository;
 import com.tamdaptit.rentalmanagement.identity.repository.UserRepository;
 import com.tamdaptit.rentalmanagement.identity.service.UserDeletionGuard;
 import com.tamdaptit.rentalmanagement.identity.service.impl.UserServiceImpl;
-import com.tamdaptit.rentalmanagement.storage.service.ImageStorageService;
+import com.tamdaptit.rentalmanagement.storage.service.FileStorageService;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -60,7 +60,7 @@ class AccountTest {
     @Mock UserRoleRepository userRoles;
     @Mock PasswordEncoder encoder;
     @Mock UserDeletionGuard guard;
-    @Mock ImageStorageService images;
+    @Mock FileStorageService images;
     @Mock OtpService otp;
     @Mock EmailService email;
     @InjectMocks UserServiceImpl profiles;
@@ -191,7 +191,7 @@ class AccountTest {
         var user = avatarOwner();
         var file = new MockMultipartFile("avatar", "photo.png", "image/png", new byte[]{1});
         when(images.upload("avatars/user", file)).thenReturn(
-                new ImageStorageService.StoredImage("https://example.test/new.png", "new-avatar"));
+                new FileStorageService.StoredImage("https://example.test/new.png", "new-avatar"));
         TransactionSynchronizationManager.initSynchronization();
         try {
             var result = profiles.updateAvatar("user", file);
