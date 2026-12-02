@@ -57,18 +57,9 @@ spring:
           initial-interval: 2000
         default-requeue-rejected: false
 
-  # MailHog container
+  # Trong Docker, MailHog mặc định được truy cập qua tên service.
   mail:
     host: ${MAIL_HOST:mailhog}
-    port: ${MAIL_PORT:1025}
-    username: ""
-    password: ""
-    properties:
-      mail:
-        smtp:
-          auth: false
-          starttls:
-            enable: false
 
   web:
     pageable:

@@ -8,7 +8,9 @@ server:
 
 spring:
   config:
-    import: "optional:file:.env[.properties]"
+    import:
+      - "optional:file:.env[.properties]"
+      - "optional:file:.env.local[.properties]"
 
   application:
     name: rental-management
@@ -66,18 +68,19 @@ spring:
         default-requeue-rejected: false
         prefetch: 20
 
-  # MailHog (local dev) - bắt SMTP, xem web UI tại http://localhost:8025
+  # SMTP - mặc định dùng MailHog ở local (http://localhost:8025)
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
-    username: ""
-    password: ""
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
     properties:
       mail:
         smtp:
-          auth: false
+          auth: ${MAIL_SMTP_AUTH:false}
           starttls:
-            enable: false
+            enable: ${MAIL_SMTP_STARTTLS:false}
+            required: ${MAIL_SMTP_STARTTLS:false}
 
   web:
     pageable:
