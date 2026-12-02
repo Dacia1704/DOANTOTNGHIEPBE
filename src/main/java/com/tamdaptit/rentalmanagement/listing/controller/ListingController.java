@@ -91,6 +91,12 @@ public class ListingController {
         return ApiResponse.success(service.getAllForAdmin(page, size, status));
     }
 
+    @GetMapping("/admin/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<ListingResponse> adminById(@PathVariable String id) {
+        return ApiResponse.success(service.getByIdForAdmin(id));
+    }
+
     @GetMapping("/pending")
     @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<PageResponse<ListingResponse>> pending(

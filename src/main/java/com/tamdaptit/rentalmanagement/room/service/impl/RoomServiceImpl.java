@@ -203,6 +203,11 @@ public class RoomServiceImpl implements RoomService {
     }
 
     @Override
+    public RoomResponse getForAdmin(String id) {
+        return responses(List.of(find(id))).get(0);
+    }
+
+    @Override
     @Transactional
     public RoomResponse create(
         String userId,

@@ -540,6 +540,7 @@ public class ReviewServiceImpl implements ReviewService {
             entry.getRentalAgreement().getId(),
             Boolean.TRUE.equals(entry.getHidden()),
             entry.getHiddenBy() == null ? null : entry.getHiddenBy().getId(),
+            entry.getHiddenBy() == null ? null : entry.getHiddenBy().getFullName(),
             entry.getHiddenAt(),
             entry.getHiddenReason(),
             targetId(entry),

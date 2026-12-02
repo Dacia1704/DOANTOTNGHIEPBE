@@ -1,6 +1,9 @@
 package com.tamdaptit.rentalmanagement.identity.service.impl;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Date;
+import java.sql.Timestamp;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -12,6 +15,7 @@ import com.tamdaptit.rentalmanagement.identity.dto.request.ChangePasswordRequest
 import com.tamdaptit.rentalmanagement.identity.dto.request.CreateUserRequest;
 import com.tamdaptit.rentalmanagement.identity.dto.request.UpdateProfileRequest;
 import com.tamdaptit.rentalmanagement.identity.dto.request.UpdateUserRequest;
+import com.tamdaptit.rentalmanagement.identity.dto.response.UserOverviewResponse;
 import com.tamdaptit.rentalmanagement.identity.dto.response.UserResponse;
 import com.tamdaptit.rentalmanagement.identity.entity.User;
 import com.tamdaptit.rentalmanagement.identity.entity.UserRole;
@@ -30,6 +34,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,10 +54,147 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncoder encoder;
     private final FileStorageService images;
     private final UserDeletionGuard deletionGuard;
+    private final JdbcTemplate jdbc;
 
     @Override
     public UserResponse get(String id) {
         return UserResponse.from(find(id));
+    }
+
+    @Override
+    public UserOverviewResponse overview(String id) {
+        find(id);
+        var agreements = jdbc.query(
+            """
+            SELECT a.id, a.agreement_code, r.room_number, p.name AS property_name,
+                   CASE WHEN a.tenant_id = ? THEN 'TENANT' ELSE 'LANDLORD' END AS role_in_agreement,
+                   CASE WHEN a.tenant_id = ? THEN a.landlord_id ELSE a.tenant_id END AS counterparty_id,
+                   CASE WHEN a.tenant_id = ? THEN l.full_name ELSE t.full_name END AS counterparty_name,
+                   a.price, a.start_date, a.end_date, a.status
+            FROM rental_agreements a
+            JOIN rooms r ON r.id = a.room_id
+            JOIN properties p ON p.id = r.property_id
+            JOIN users t ON t.id = a.tenant_id
+            JOIN users l ON l.id = a.landlord_id
+            WHERE a.tenant_id = ? OR a.landlord_id = ?
+            ORDER BY a.created_at DESC
+            LIMIT 15
+            """,
+            (rs, n) -> {
+                Date start = rs.getDate("start_date");
+                Date end = rs.getDate("end_date");
+                return new UserOverviewResponse.AgreementSummary(
+                    rs.getString("id"),
+                    rs.getString("agreement_code"),
+                    rs.getString("room_number"),
+                    rs.getString("property_name"),
+                    rs.getString("role_in_agreement"),
+                    rs.getString("counterparty_id"),
+                    rs.getString("counterparty_name"),
+                    rs.getBigDecimal("price"),
+                    start == null ? null : start.toLocalDate(),
+                    end == null ? null : end.toLocalDate(),
+                    rs.getString("status")
+                );
+            },
+            id, id, id, id, id
+        );
+
+        var listings = jdbc.query(
+            """
+            SELECT l.id, l.title, p.name AS property_name, l.status, l.created_at
+            FROM listings l
+            JOIN properties p ON p.id = l.property_id
+            WHERE p.landlord_id = ?
+            ORDER BY l.created_at DESC
+            LIMIT 15
+            """,
+            (rs, n) -> {
+                Timestamp ts = rs.getTimestamp("created_at");
+                return new UserOverviewResponse.ListingSummary(
+                    rs.getString("id"),
+                    rs.getString("title"),
+                    rs.getString("property_name"),
+                    rs.getString("status"),
+                    ts == null ? null : ts.toLocalDateTime()
+                );
+            },
+            id
+        );
+
+        var reviewItems = jdbc.query(
+            """
+            SELECT id, target_type, reviewer_id, reviewer_name, rating, comment, is_hidden, created_at
+            FROM (
+                SELECT lr.id, 'LANDLORD' AS target_type, lr.tenant_id AS reviewer_id, u.full_name AS reviewer_name,
+                       lr.rating, lr.comment, lr.is_hidden, lr.created_at
+                FROM landlord_reviews lr
+                JOIN users u ON u.id = lr.tenant_id
+                WHERE lr.landlord_id = ?
+                UNION ALL
+                SELECT tr.id, 'TENANT' AS target_type, tr.landlord_id AS reviewer_id, u.full_name AS reviewer_name,
+                       tr.rating, tr.comment, tr.is_hidden, tr.created_at
+                FROM tenant_reviews tr
+                JOIN users u ON u.id = tr.landlord_id
+                WHERE tr.tenant_id = ?
+            ) all_reviews
+            ORDER BY created_at DESC
+            LIMIT 15
+            """,
+            (rs, n) -> {
+                Timestamp ts = rs.getTimestamp("created_at");
+                return new UserOverviewResponse.ReviewItem(
+                    rs.getString("id"),
+                    rs.getString("target_type"),
+                    rs.getString("reviewer_id"),
+                    rs.getString("reviewer_name"),
+                    rs.getInt("rating"),
+                    rs.getString("comment"),
+                    rs.getBoolean("is_hidden"),
+                    ts == null ? null : ts.toLocalDateTime()
+                );
+            },
+            id, id
+        );
+        double avgRating = reviewItems.stream()
+            .mapToInt(UserOverviewResponse.ReviewItem::rating)
+            .average()
+            .orElse(0.0);
+
+        var reports = jdbc.query(
+            """
+            SELECT r.id,
+                   CASE WHEN r.landlord_id = ? THEN 'REPORTED' ELSE 'REPORTER' END AS role_in_report,
+                   r.reason_code, r.status, r.warning_level, r.created_at
+            FROM reports r
+            WHERE r.landlord_id = ? OR r.tenant_id = ?
+            ORDER BY r.created_at DESC
+            LIMIT 10
+            """,
+            (rs, n) -> {
+                Timestamp ts = rs.getTimestamp("created_at");
+                return new UserOverviewResponse.ReportSummary(
+                    rs.getString("id"),
+                    rs.getString("role_in_report"),
+                    rs.getString("reason_code"),
+                    rs.getString("status"),
+                    rs.getInt("warning_level"),
+                    ts == null ? null : ts.toLocalDateTime()
+                );
+            },
+            id, id, id
+        );
+
+        return new UserOverviewResponse(
+            agreements,
+            listings,
+            new UserOverviewResponse.ReviewOverview(
+                Math.round(avgRating * 10.0) / 10.0,
+                reviewItems.size(),
+                reviewItems
+            ),
+            reports
+        );
     }
 
     @Override

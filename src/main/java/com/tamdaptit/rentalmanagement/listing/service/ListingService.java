@@ -62,6 +62,8 @@ public interface ListingService {
 
     ListingResponse getPublishedById(String id);
 
+    ListingResponse getByIdForAdmin(String id);
+
     PageResponse<ListingResponse> getMine(
         String landlordId,
         int page,

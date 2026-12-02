@@ -62,6 +62,11 @@ public class ContentModerationController {
         return ApiResponse.success(service.cases(p.getName(), resolved, page));
     }
 
+    @GetMapping("/cases/{id}")
+    public ApiResponse<ModerationCase> caseById(Principal p, @PathVariable String id) {
+        return ApiResponse.success(service.caseById(p.getName(), id));
+    }
+
     @PostMapping("/cases/{id}/decisions")
     public ApiResponse<Void> decide(
         Principal p,

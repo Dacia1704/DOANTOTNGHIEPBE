@@ -40,6 +40,11 @@ public interface ContentModerationService {
         int page
     );
 
+    ModerationCase caseById(
+        String actor,
+        String id
+    );
+
     void decide(
         String actor,
         String caseId,

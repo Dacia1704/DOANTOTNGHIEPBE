@@ -14,6 +14,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,10 +33,10 @@ import org.springframework.web.multipart.MultipartFile;
 public class RoomController {
     private final RoomService rooms;
 
-    @GetMapping("/filter")
-    @PreAuthorize("hasRole('LANDLORD')")
-    public ApiResponse<PageResponse<RoomResponse>> filter(
-        Principal principal,
+    @GetMapping
+    @PreAuthorize("hasAnyRole('LANDLORD','ADMIN')")
+    public ApiResponse<PageResponse<RoomResponse>> list(
+        Authentication authentication,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "10") int size,
         @RequestParam(required = false) String roomTypeName,
@@ -46,10 +47,42 @@ public class RoomController {
         @RequestParam(required = false) BigDecimal maxPrice,
         @RequestParam(required = false) List<String> amenityNames
     ) {
+        if (isAdmin(authentication)) {
+            return ApiResponse.success(
+                "Lấy danh sách phòng thành công",
+                rooms.search(page, size, roomTypeName, provinceId, wardId, rentalStatus, minPrice, maxPrice, amenityNames)
+            );
+        }
+        return ApiResponse.success(
+            "Lấy danh sách phòng của tôi thành công",
+            rooms.mine(authentication.getName(), page, size)
+        );
+    }
+
+    @GetMapping("/filter")
+    @PreAuthorize("hasAnyRole('LANDLORD','ADMIN')")
+    public ApiResponse<PageResponse<RoomResponse>> filter(
+        Authentication authentication,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "10") int size,
+        @RequestParam(required = false) String roomTypeName,
+        @RequestParam(required = false) String provinceId,
+        @RequestParam(required = false) String wardId,
+        @RequestParam(required = false) RoomRentalStatus rentalStatus,
+        @RequestParam(required = false) BigDecimal minPrice,
+        @RequestParam(required = false) BigDecimal maxPrice,
+        @RequestParam(required = false) List<String> amenityNames
+    ) {
+        if (isAdmin(authentication)) {
+            return ApiResponse.success(
+                "Lọc phòng thành công",
+                rooms.search(page, size, roomTypeName, provinceId, wardId, rentalStatus, minPrice, maxPrice, amenityNames)
+            );
+        }
         return ApiResponse.success(
             "Lọc phòng thành công",
             rooms.searchMine(
-                principal.getName(),
+                authentication.getName(),
                 page,
                 size,
                 roomTypeName,
@@ -106,9 +139,18 @@ public class RoomController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('LANDLORD')")
-    public ApiResponse<RoomResponse> get(Principal principal, @PathVariable String id) {
-        return ApiResponse.success("Lấy thông tin phòng thành công", rooms.get(principal.getName(), id));
+    @PreAuthorize("hasAnyRole('LANDLORD','ADMIN')")
+    public ApiResponse<RoomResponse> get(Authentication authentication, @PathVariable String id) {
+        RoomResponse response = isAdmin(authentication)
+            ? rooms.getForAdmin(id)
+            : rooms.get(authentication.getName(), id);
+        return ApiResponse.success("Lấy thông tin phòng thành công", response);
+    }
+
+    private boolean isAdmin(Authentication authentication) {
+        return authentication != null
+            && authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

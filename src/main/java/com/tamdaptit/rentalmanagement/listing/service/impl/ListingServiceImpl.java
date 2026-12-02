@@ -624,6 +624,12 @@ public class ListingServiceImpl implements ListingService {
     }
 
     @Override
+    public ListingResponse getByIdForAdmin(String id) {
+        var listing = repository.findById(id).orElseThrow(() -> new AppException(ErrorCode.LISTING_NOT_FOUND));
+        return response(listing);
+    }
+
+    @Override
     public PageResponse<ListingResponse> getMine(
         String landlordId,
         int page,

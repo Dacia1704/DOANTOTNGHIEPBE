@@ -230,6 +230,35 @@ public class ContentModerationServiceImpl implements ContentModerationService {
     }
 
     @Override
+    public ModerationCase caseById(String actor, String id) {
+        access.permission(actor, "MODERATION_READ");
+        String scope = access.hasPermission(actor, "REVIEW_READ") ? ""
+            : " AND c.target_type IN ('POST','POST_COMMENT')";
+        var items = jdbc.query(
+            "SELECT c.*,u.full_name FROM content_moderation_cases c JOIN users u ON u.id=c.author_id WHERE c.id=?"
+                + scope,
+            (r, n) -> new ModerationCase(
+                r.getString("id"),
+                r.getString("target_type"),
+                r.getString("target_id"),
+                r.getString("full_name"),
+                r.getString("snapshot"),
+                r.getString("reason"),
+                r.getString("status"),
+                r.getString("source"),
+                r.getBoolean("resolved"),
+                r.getLong("content_version"),
+                r.getTimestamp("created_at").toLocalDateTime()
+            ),
+            id
+        );
+        if (items.isEmpty()) {
+            throw new AppException(NOT_FOUND);
+        }
+        return items.get(0);
+    }
+
+    @Override
     @Transactional
     public void decide(
         String actor,

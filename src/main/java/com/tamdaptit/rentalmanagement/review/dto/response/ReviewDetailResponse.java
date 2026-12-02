@@ -8,6 +8,7 @@ public record ReviewDetailResponse(
     String rentalAgreementId,
     boolean hidden,
     String hiddenBy,
+    String hiddenByName,
     LocalDateTime hiddenAt,
     String hiddenReason,
     String targetId,

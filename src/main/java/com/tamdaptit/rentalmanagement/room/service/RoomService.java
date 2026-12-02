@@ -55,6 +55,8 @@ public interface RoomService {
 
     RoomResponse get(String userId, String id);
 
+    RoomResponse getForAdmin(String id);
+
     RoomResponse create(
         String userId,
         RoomRequest request,

@@ -8,6 +8,7 @@ import com.tamdaptit.rentalmanagement.identity.dto.request.ChangePasswordRequest
 import com.tamdaptit.rentalmanagement.identity.dto.request.CreateUserRequest;
 import com.tamdaptit.rentalmanagement.identity.dto.request.UpdateProfileRequest;
 import com.tamdaptit.rentalmanagement.identity.dto.request.UpdateUserRequest;
+import com.tamdaptit.rentalmanagement.identity.dto.response.UserOverviewResponse;
 import com.tamdaptit.rentalmanagement.identity.dto.response.UserResponse;
 import com.tamdaptit.rentalmanagement.identity.entity.enums.UserStatus;
 import com.tamdaptit.rentalmanagement.identity.service.UserService;
@@ -83,6 +84,12 @@ public class UserController {
     @PreAuthorize("hasAuthority('USER_READ')")
     public ApiResponse<UserResponse> get(@PathVariable String id) {
         return ApiResponse.success(service.get(id));
+    }
+
+    @GetMapping("/{id}/overview")
+    @PreAuthorize("hasAuthority('USER_READ')")
+    public ApiResponse<UserOverviewResponse> overview(@PathVariable String id) {
+        return ApiResponse.success(service.overview(id));
     }
 
     @PostMapping
