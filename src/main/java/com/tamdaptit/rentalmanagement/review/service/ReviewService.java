@@ -43,10 +43,15 @@ public interface ReviewService {
 
     ReviewSummaryResponse listingSummary(String listingId, String roomId);
 
+    default PageResponse<ReviewResponse> landlord(String landlordId, int page, int size) {
+        return landlord(landlordId, page, size, null);
+    }
+
     PageResponse<ReviewResponse> landlord(
         String landlordId,
         int page,
-        int size
+        int size,
+        Integer rating
     );
 
     ReviewSummaryResponse landlordSummary(String landlordId);

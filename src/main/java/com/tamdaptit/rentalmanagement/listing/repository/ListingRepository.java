@@ -201,4 +201,39 @@ public interface ListingRepository extends JpaRepository<Listing, String> {
             WHERE l.id = :id
             """)
     Optional<Listing> findByIdWithPropertyAndLandlord(@Param("id") String id);
+
+    @Query(
+        value = "select l from Listing l join fetch l.property p join fetch p.landlord where p.landlord.id = :landlordId and "
+            + PUBLIC_CONDITION
+            + " order by l.publishedAt desc, l.id",
+        countQuery = "select count(l) from Listing l where l.property.landlord.id = :landlordId and " + PUBLIC_CONDITION
+    )
+    Page<Listing> findPublishedByLandlord(
+        @Param("landlordId") String landlordId,
+        @Param("time") LocalDateTime time,
+        Pageable pageable
+    );
+
+    @Query(
+        "select count(distinct l.property.id), count(l), coalesce(sum(l.viewCount), 0), coalesce(sum(l.contactCount), 0) "
+            + "from Listing l where l.property.landlord.id = :landlordId and "
+            + PUBLIC_CONDITION
+    )
+    List<Object[]> summarizePublicByLandlord(
+        @Param("landlordId") String landlordId,
+        @Param("time") LocalDateTime time
+    );
+
+    @Query(
+        "select count(r) from Room r "
+            + "where r.property.landlord.id = :landlordId "
+            + "and r.rentalStatus = com.tamdaptit.rentalmanagement.room.entity.enums.RoomRentalStatus.AVAILABLE "
+            + "and exists (select l.id from Listing l where l.property = r.property and "
+            + PUBLIC_CONDITION
+            + ")"
+    )
+    long countAvailableRoomsByLandlord(
+        @Param("landlordId") String landlordId,
+        @Param("time") LocalDateTime time
+    );
 }

@@ -48,6 +48,8 @@ public interface ListingService {
 
     PageResponse<ListingResponse> getPublished(int page, int size);
 
+    PageResponse<ListingResponse> getPublishedByLandlord(String landlordId, int page, int size);
+
     PageResponse<ListingResponse> searchPublished(
         int page,
         int size,

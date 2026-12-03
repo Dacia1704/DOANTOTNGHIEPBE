@@ -91,7 +91,7 @@ public class SecurityConfig {
                         "/api/listings/admin"
                     )
                     .authenticated()
-                    .requestMatchers(HttpMethod.POST, "/api/listings/{id}/reveal-phone")
+                    .requestMatchers(HttpMethod.POST, "/api/listings/{id}/reveal-phone", "/api/landlords/{id}/reveal-contact")
                     .permitAll()
                     .requestMatchers(
                         HttpMethod.GET,
@@ -107,6 +107,8 @@ public class SecurityConfig {
                         "/api/listings/{id}/reviews/summary",
                         "/api/listings/{id}/rooms/{roomId}/reviews",
                         "/api/listings/{id}/rooms/{roomId}/reviews/summary",
+                        "/api/landlords/{id}",
+                        "/api/landlords/{id}/listings",
                         "/api/landlords/{id}/reviews",
                         "/api/landlords/{id}/reviews/summary"
                     )

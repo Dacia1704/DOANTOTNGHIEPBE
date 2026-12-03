@@ -101,9 +101,10 @@ public class ReviewController {
     public ApiResponse<PageResponse<ReviewResponse>> landlord(
         @PathVariable String id,
         @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "10") int size
+        @RequestParam(defaultValue = "10") int size,
+        @RequestParam(required = false) Integer rating
     ) {
-        return ApiResponse.success(service.landlord(id, page, size));
+        return ApiResponse.success(service.landlord(id, page, size, rating));
     }
 
     @GetMapping("/landlords/{id}/reviews/summary")

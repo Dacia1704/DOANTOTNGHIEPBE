@@ -469,6 +469,19 @@ public class ListingServiceImpl implements ListingService {
     }
 
     @Override
+    public PageResponse<ListingResponse> getPublishedByLandlord(String landlordId, int page, int size) {
+        LocalDateTime time = now();
+        return page(
+            repository.findPublishedByLandlord(
+                landlordId,
+                time,
+                PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 50))
+            ),
+            time
+        );
+    }
+
+    @Override
     public PageResponse<ListingResponse> searchPublished(
         int page,
         int size,

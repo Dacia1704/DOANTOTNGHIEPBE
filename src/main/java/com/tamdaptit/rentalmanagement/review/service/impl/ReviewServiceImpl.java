@@ -286,10 +286,15 @@ public class ReviewServiceImpl implements ReviewService {
     public PageResponse<ReviewResponse> landlord(
         String landlordId,
         int page,
-        int size
+        int size,
+        Integer rating
     ) {
         publicLandlord(landlordId);
-        return page(landlords.findAll(filter(false, "landlord", landlordId), pageable(page, size)), this::response);
+        Specification<LandlordReview> spec = filter(false, "landlord", landlordId);
+        if (rating != null && rating >= 1 && rating <= 5) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("rating"), rating));
+        }
+        return page(landlords.findAll(spec, pageable(page, size)), this::response);
     }
 
     @Override
