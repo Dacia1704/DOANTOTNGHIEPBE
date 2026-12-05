@@ -130,6 +130,33 @@ class AccountTest {
     }
 
     @Test
+    void loginRequiresEmailVerificationAfterCheckingPassword() {
+        var user = User.builder().id("user").email("user@example.test").password("hash").build();
+        when(users.findByEmailWithRolesAndPermissions(user.getEmail())).thenReturn(Optional.of(user));
+        when(encoder.matches("wrong", "hash")).thenReturn(false);
+        when(encoder.matches("password", "hash")).thenReturn(true);
+
+        assertError(INVALID_CREDENTIALS, () -> auth.login(new LoginRequest(user.getEmail(), "wrong")));
+        assertError(EMAIL_NOT_VERIFIED, () -> auth.login(new LoginRequest(user.getEmail(), "password")));
+        verifyNoInteractions(jwt, tokens);
+
+        when(users.findByEmailForUpdate(user.getEmail())).thenReturn(Optional.of(user));
+        doThrow(new com.tamdaptit.rentalmanagement.common.exception.AppException(OTP_INVALID))
+                .when(otp).verify(user.getEmail(), "000000", OtpPurpose.EMAIL_VERIFY);
+        assertError(OTP_INVALID, () -> auth.verifyEmail(new VerifyEmailRequest(user.getEmail(), "000000")));
+        assertThat(user.getEmailVerifiedAt()).isNull();
+
+        doNothing().when(otp).verify(user.getEmail(), "123456", OtpPurpose.EMAIL_VERIFY);
+        auth.verifyEmail(new VerifyEmailRequest(user.getEmail(), "123456"));
+        when(jwt.generateAccessToken(user)).thenReturn("access");
+        when(jwt.generateRefreshToken(user)).thenReturn("refresh");
+        auth.login(new LoginRequest(user.getEmail(), "password"));
+
+        verify(jwt).generateAccessToken(user);
+        verify(tokens).save(argThat(token -> hash("refresh").equals(token.getToken())));
+    }
+
+    @Test
     void passwordRecoveryForUnknownEmailDoesNotSendOtp() {
         auth.forgotPassword(new ForgotPasswordRequest(" Unknown@Example.test "));
 
@@ -163,8 +190,8 @@ class AccountTest {
 
     @Test
     void verifiesEmailAfterCheckingOtp() {
-        var user = User.builder().id("user").build();
-        when(users.findByEmailIgnoreCase("user@example.test")).thenReturn(Optional.of(user));
+        var user = User.builder().id("user").email("user@example.test").authVersion(3).build();
+        when(users.findByEmailForUpdate("user@example.test")).thenReturn(Optional.of(user));
 
         auth.verifyEmail(new VerifyEmailRequest("user@example.test", "123456"));
 
@@ -172,17 +199,32 @@ class AccountTest {
         calls.verify(otp).verify("user@example.test", "123456", OtpPurpose.EMAIL_VERIFY);
         calls.verify(users).save(user);
         assertThat(user.getEmailVerifiedAt()).isNotNull();
+        assertThat(user.getAuthVersion()).isEqualTo(4);
     }
 
     @Test
     void verifiedEmailCannotBeVerifiedAgain() {
         var user = User.builder().id("user").emailVerifiedAt(LocalDateTime.of(2026, 1, 1, 0, 0)).build();
-        when(users.findByEmailIgnoreCase("user@example.test")).thenReturn(Optional.of(user));
+        when(users.findByEmailForUpdate("user@example.test")).thenReturn(Optional.of(user));
 
         assertError(EMAIL_ALREADY_VERIFIED, () -> auth.verifyEmail(
                 new VerifyEmailRequest("user@example.test", "123456")));
         verifyNoInteractions(otp);
         verify(users, never()).save(any());
+    }
+
+    @Test
+    void resendUsesStoredEmailForOtpAndDelivery() {
+        var user = User.builder().email("user@example.test").build();
+        when(users.findByEmailForUpdate("usér@example.test")).thenReturn(Optional.of(user));
+        when(otp.generateAndSave(user.getEmail(), OtpPurpose.EMAIL_VERIFY)).thenReturn("123456");
+
+        auth.sendVerifyEmail(new SendVerifyEmailRequest("usér@example.test"));
+
+        var calls = inOrder(otp, email);
+        calls.verify(otp).checkCooldown(user.getEmail(), OtpPurpose.EMAIL_VERIFY);
+        calls.verify(otp).generateAndSave(user.getEmail(), OtpPurpose.EMAIL_VERIFY);
+        calls.verify(email).sendOtpEmail(user.getEmail(), "123456", OtpPurpose.EMAIL_VERIFY);
     }
 
     @ParameterizedTest
@@ -370,7 +412,7 @@ class AccountTest {
     }
 
     @Test
-    void registrationAssignsRequestedPublicRoleAndStoresHashedToken() {
+    void registrationAssignsRoleAndSendsOtpAfterCommitWithoutIssuingTokens() {
         var role = Role.builder().code(RoleCode.TENANT).build();
         when(roles.findByCode(RoleCode.TENANT)).thenReturn(Optional.of(role));
         when(users.save(any(User.class))).thenAnswer(call -> {
@@ -379,22 +421,49 @@ class AccountTest {
             return saved;
         });
         when(encoder.encode("password")).thenReturn("hash");
-        when(jwt.generateRefreshToken(any(User.class))).thenReturn("raw-refresh");
+        when(otp.generateAndSave("user@example.test", OtpPurpose.EMAIL_VERIFY)).thenReturn("123456");
         var service = new AuthServiceImpl(users, roles, userRoles, tokens, encoder,
                 org.mapstruct.factory.Mappers.getMapper(com.tamdaptit.rentalmanagement.identity.mapper.UserMapper.class),
-                authMapper, jwt, otp, email);
+                new AuthMapper() {}, jwt, otp, email);
 
-        service.register(registration(RoleCode.TENANT));
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            var response = service.register(registration(RoleCode.TENANT));
+            assertThat(response.emailVerificationRequired()).isTrue();
+            assertThat(response.roleCode()).isEqualTo(RoleCode.TENANT);
+            verifyNoInteractions(email);
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
 
         verify(userRoles).save(argThat(link -> link.getRole() == role
                 && "user@example.test".equals(link.getUser().getEmail())
                 && "hash".equals(link.getUser().getPassword())));
-        verify(tokens).save(argThat(token -> token.getToken().equals(hash("raw-refresh"))));
+        verify(email).sendOtpEmail("user@example.test", "123456", OtpPurpose.EMAIL_VERIFY);
+        verify(jwt, never()).generateAccessToken(any());
+        verify(jwt, never()).generateRefreshToken(any());
+        verifyNoInteractions(tokens);
+    }
+
+    @Test
+    void unverifiedAccountCannotRotateARefreshToken() {
+        var user = User.builder().id("user").build();
+        var old = RefreshToken.builder().user(user).expiresAt(LocalDateTime.now().plusDays(1)).build();
+        validRefreshClaims();
+        when(tokens.findByTokenForUpdate(hash("old-token"))).thenReturn(Optional.of(old));
+        when(users.findByIdForUpdate("user")).thenReturn(Optional.of(user));
+
+        assertError(EMAIL_NOT_VERIFIED, () -> auth.refreshToken(new RefreshTokenRequest("old-token")));
+
+        verify(tokens, never()).save(any());
+        verify(jwt, never()).generateAccessToken(any());
+        verify(jwt, never()).generateRefreshToken(any());
     }
 
     @Test
     void refreshRotatesStoredTokenAndReturnsNewCredentials() {
-        var user = User.builder().id("user").authVersion(3).build();
+        var user = User.builder().id("user").authVersion(3).emailVerifiedAt(LocalDateTime.now()).build();
         var old = RefreshToken.builder().user(user).expiresAt(LocalDateTime.now().plusDays(1)).build();
         var claims = validRefreshClaims();
         when(claims.get("authVersion")).thenReturn(3);

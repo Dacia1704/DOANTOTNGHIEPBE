@@ -13,6 +13,5 @@ public record RegisterResponse(
     UserStatus status,
     RoleCode roleCode,
     List<String> authorities,
-    String accessToken,
-    String refreshToken
+    boolean emailVerificationRequired
 ) {}

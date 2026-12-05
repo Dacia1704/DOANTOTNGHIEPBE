@@ -40,22 +40,6 @@ public interface AuthMapper {
             .toList();
     }
 
-    default RoleCode mapPrimaryRoleCode(User user) {
-        if (user == null || user.getUserRoles() == null) {
-            return null;
-        }
-
-        return user.getUserRoles()
-            .stream()
-            .filter(Objects::nonNull)
-            .map(UserRole::getRole)
-            .filter(Objects::nonNull)
-            .map(Role::getCode)
-            .filter(Objects::nonNull)
-            .findFirst()
-            .orElse(null);
-    }
-
     default LoginResponse toLoginResponse(
         User user,
         List<String> authorities,
@@ -80,9 +64,8 @@ public interface AuthMapper {
 
     default RegisterResponse toRegisterResponse(
         User user,
-        List<String> authorities,
-        String accessToken,
-        String refreshToken
+        RoleCode roleCode,
+        List<String> authorities
     ) {
         return new RegisterResponse(
             user.getId(),
@@ -90,10 +73,9 @@ public interface AuthMapper {
             user.getPhone(),
             user.getFullName(),
             user.getStatus(),
-            mapPrimaryRoleCode(user),
+            roleCode,
             authorities,
-            accessToken,
-            refreshToken
+            true
         );
     }
 
