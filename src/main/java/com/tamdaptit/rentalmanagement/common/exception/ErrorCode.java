@@ -66,6 +66,7 @@ public enum ErrorCode {
     INVALID_REGISTER_ROLE(HttpStatus.BAD_REQUEST, "Không thể đăng ký với vai trò này"),
     EMAIL_NOT_FOUND(HttpStatus.NOT_FOUND, "Email không tồn tại trong hệ thống"),
     EMAIL_ALREADY_VERIFIED(HttpStatus.BAD_REQUEST, "Email đã được xác thực trước đó"),
+    EMAIL_NOT_VERIFIED(HttpStatus.FORBIDDEN, "Vui lòng xác thực email trước khi đăng nhập"),
 
     // ===== ROLE & PERMISSION =====
     ROLE_NOT_FOUND(HttpStatus.NOT_FOUND, "Vai trò không tồn tại"),

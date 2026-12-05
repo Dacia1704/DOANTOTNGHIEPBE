@@ -51,9 +51,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             Number version = (Number) claims.get("authVersion");
             if (
                 user.getStatus() != UserStatus.ACTIVE ||
+                user.getEmailVerifiedAt() == null ||
                 user.getAuthVersion() != (version == null ? 0 : version.intValue())
             ) {
-                throw new IllegalArgumentException("Token revoked or account inactive");
+                throw new IllegalArgumentException("Token revoked or account is not eligible for authentication");
             }
 
             List<SimpleGrantedAuthority> authorities = jwtTokenService

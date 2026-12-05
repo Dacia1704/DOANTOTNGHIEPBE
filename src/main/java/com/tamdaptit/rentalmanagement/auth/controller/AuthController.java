@@ -34,16 +34,16 @@ public class AuthController {
     AuthService authService;
 
     @PostMapping("/register")
-    @Operation(summary = "Đăng ký tài khoản mới", description = "Chỉ cho phép đăng ký với vai trò TENANT hoặc LANDLORD")
+    @Operation(summary = "Đăng ký tài khoản mới", description = "Tạo tài khoản TENANT hoặc LANDLORD và gửi OTP xác thực qua email")
     public ApiResponse<RegisterResponse> register(@RequestBody @Valid RegisterRequest request) {
         return ApiResponse.success(
-            "Đăng ký thành công",
+            "Đăng ký thành công. Vui lòng kiểm tra email để xác thực tài khoản",
             authService.register(request)
         );
     }
 
     @PostMapping("/login")
-    @Operation(summary = "Đăng nhập", description = "Trả về access token, refresh token và danh sách quyền")
+    @Operation(summary = "Đăng nhập", description = "Trả về access token, refresh token và danh sách quyền khi email đã xác thực")
     public ApiResponse<LoginResponse> login(@RequestBody @Valid LoginRequest request) {
         return ApiResponse.success(
             "Đăng nhập thành công",

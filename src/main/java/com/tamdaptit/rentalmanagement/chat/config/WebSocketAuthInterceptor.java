@@ -67,7 +67,7 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
 
                 String userId = claims.getSubject();
 
-                // Kiểm tra user ACTIVE và authVersion khớp
+                // Kiểm tra tài khoản đang hoạt động, đã xác thực email và phiên còn hợp lệ.
                 var user = userRepository.findByIdWithRolesAndPermissions(userId).orElse(null);
                 if (user == null) {
                     log.warn("WebSocket CONNECT: user không tồn tại - {}", userId);
@@ -76,8 +76,12 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
 
                 Number version = (Number) claims.get("authVersion");
                 int tokenVersion = version == null ? 0 : version.intValue();
-                if (user.getStatus() != UserStatus.ACTIVE || user.getAuthVersion() != tokenVersion) {
-                    log.warn("WebSocket CONNECT: token bị thu hồi hoặc tài khoản không hoạt động - {}", userId);
+                if (
+                    user.getStatus() != UserStatus.ACTIVE ||
+                    user.getEmailVerifiedAt() == null ||
+                    user.getAuthVersion() != tokenVersion
+                ) {
+                    log.warn("WebSocket CONNECT: phiên đăng nhập hoặc trạng thái tài khoản không hợp lệ - {}", userId);
                     throw new BadCredentialsException("Phiên đăng nhập đã hết hạn hoặc bị thu hồi.");
                 }
 
