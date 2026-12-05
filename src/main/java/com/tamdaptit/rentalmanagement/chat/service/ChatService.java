@@ -24,7 +24,12 @@ public interface ChatService {
     ChatConversationResponse getOrCreateSupportConversation(String currentUserId);
 
     /**
-     * Chỉ lấy cuộc trò chuyện của current user thuộc hai luồng: bài đăng hoặc hỗ trợ Admin cố định.
+     * Tạo hoặc lấy cuộc trò chuyện trực tiếp giữa 2 người dùng (từ cộng đồng).
+     */
+    ChatConversationResponse getOrCreateDirectConversation(String recipientId, String currentUserId);
+
+    /**
+     * Lấy danh sách cuộc trò chuyện của current user.
      */
     List<ChatConversationResponse> getMyConversations(String currentUserId);
 

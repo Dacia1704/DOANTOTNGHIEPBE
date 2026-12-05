@@ -107,6 +107,38 @@ public class ChatServiceImpl implements ChatService {
             });
     }
 
+    @Override
+    @Transactional
+    public ChatConversationResponse getOrCreateDirectConversation(String recipientId, String currentUserId) {
+        User currentUser = userRepository.findByIdForUpdate(currentUserId)
+            .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        User recipient = userRepository.findById(recipientId)
+            .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+
+        if (currentUser.getStatus() != UserStatus.ACTIVE || recipient.getStatus() != UserStatus.ACTIVE) {
+            throw new AppException(ErrorCode.USER_INACTIVE);
+        }
+        if (currentUserId.equals(recipientId)) {
+            throw new AppException(ErrorCode.CANNOT_CHAT_WITH_SELF);
+        }
+
+        if (isSupportAdmin(recipient) && isSupportClient(currentUser)) {
+            return getOrCreateSupportConversation(currentUserId);
+        }
+
+        return conversationRepository
+            .findDirectConversation(currentUserId, recipientId)
+            .map(c -> buildConversationResponse(c, currentUserId))
+            .orElseGet(() -> {
+                ChatConversation conversation = conversationRepository.save(
+                    ChatConversation.builder().build()
+                );
+                createParticipant(conversation, currentUser);
+                createParticipant(conversation, recipient);
+                return buildConversationResponse(conversation, currentUserId);
+            });
+    }
+
     // =========================================================================
     // GET OR CREATE SUPPORT CONVERSATION (USER <-> ADMIN)
     // =========================================================================
@@ -427,8 +459,7 @@ public class ChatServiceImpl implements ChatService {
             return false;
         }
 
-        return (isSupportAdmin(parties.get(0)) && isSupportClient(parties.get(1))) ||
-            (isSupportAdmin(parties.get(1)) && isSupportClient(parties.get(0)));
+        return true;
     }
 
     private ChatConversationParticipant createParticipant(ChatConversation conversation, User user) {

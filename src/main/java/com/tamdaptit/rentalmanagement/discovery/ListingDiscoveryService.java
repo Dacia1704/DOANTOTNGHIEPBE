@@ -15,6 +15,8 @@ import com.tamdaptit.rentalmanagement.common.exception.AppException;
 import com.tamdaptit.rentalmanagement.common.exception.ErrorCode;
 import com.tamdaptit.rentalmanagement.listing.dto.request.ListingSearchRequest;
 import com.tamdaptit.rentalmanagement.listing.dto.response.ListingResponse;
+import com.tamdaptit.rentalmanagement.listing.entity.ListingSearchHistory;
+import com.tamdaptit.rentalmanagement.listing.service.ListingSearchHistoryService;
 import com.tamdaptit.rentalmanagement.listing.service.ListingService;
 import com.tamdaptit.rentalmanagement.room.entity.enums.RoomRentalStatus;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +30,7 @@ public class ListingDiscoveryService {
     private final ListingService listings;
     private final FeedRanking ranking;
     private final RankingSessions sessions;
+    private final ListingSearchHistoryService searchHistory;
 
     public PageResponse<ListingResponse> search(
         String actor,
@@ -82,10 +85,14 @@ public class ListingDiscoveryService {
         // Keep offsets in the frozen order; newly hidden/expired items are skipped without shifting subsequent pages.
         long offset = (long) page * size;
         var items = snapshot.ids().stream().skip(offset).limit(size).filter(byId::containsKey).map(byId::get).toList();
+        long totalElements = snapshot.ids().stream().filter(byId::containsKey).count();
+        if (actor != null && page == 0 && (session == null || session.isBlank())) {
+            searchHistory.recordSearch(actor, ListingSearchHistory.Source.SEARCH_PAGE, query, (int) totalElements);
+        }
         return PageResponse.<ListingResponse>builder()
             .currentPage(page)
             .pageSize(size)
-            .totalElements(snapshot.ids().stream().filter(byId::containsKey).count())
+            .totalElements(totalElements)
             .totalPages((snapshot.ids().size() + size - 1) / size)
             .data(items)
             .rankingSession(snapshot.id())
@@ -108,10 +115,14 @@ public class ListingDiscoveryService {
         List<String> ids = "recommended".equals(sort)
             ? ranking.listings(candidates, ranking.preferences(actor), query, actor)
             : manual(candidates, sort, query);
-        return ids.stream()
+        List<ListingResponse> result = ids.stream()
             .map(byId::get)
             .filter(l -> l.property().latitude() != null && l.property().longitude() != null)
             .toList();
+        if (actor != null) {
+            searchHistory.recordSearch(actor, ListingSearchHistory.Source.MAP, query, result.size());
+        }
+        return result;
     }
 
     private void validateSort(String sort) {

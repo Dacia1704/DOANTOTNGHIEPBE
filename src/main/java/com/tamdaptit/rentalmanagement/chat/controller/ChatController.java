@@ -4,7 +4,9 @@ import java.util.List;
 
 import com.tamdaptit.rentalmanagement.chat.dto.response.ChatConversationResponse;
 import com.tamdaptit.rentalmanagement.chat.dto.response.ChatMessageResponse;
+import com.tamdaptit.rentalmanagement.chat.dto.response.LinkPreviewResponse;
 import com.tamdaptit.rentalmanagement.chat.service.ChatService;
+import com.tamdaptit.rentalmanagement.chat.service.LinkPreviewService;
 import com.tamdaptit.rentalmanagement.common.dto.ApiResponse;
 import com.tamdaptit.rentalmanagement.common.dto.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -28,6 +30,16 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Chat", description = "Quản lý trò chuyện và hỗ trợ trực tuyến")
 public class ChatController {
     ChatService chatService;
+    LinkPreviewService linkPreviewService;
+
+    @GetMapping("/link-preview")
+    @Operation(summary = "Lấy thông tin xem trước (OpenGraph) cho đường dẫn trong tin nhắn")
+    public ApiResponse<LinkPreviewResponse> getLinkPreview(@RequestParam String url) {
+        return ApiResponse.success(
+            "Lấy xem trước liên kết thành công",
+            linkPreviewService.fetch(url)
+        );
+    }
 
     @PostMapping("/conversations/listing/{listingId}")
     @Operation(summary = "Tạo hoặc lấy cuộc trò chuyện với chủ trọ từ tin phòng")
@@ -39,6 +51,19 @@ public class ChatController {
         return ApiResponse.success(
             "Lấy cuộc trò chuyện thành công",
             chatService.getOrCreateListingConversation(listingId, currentUserId)
+        );
+    }
+
+    @PostMapping("/conversations/direct/{recipientId}")
+    @Operation(summary = "Tạo hoặc lấy cuộc trò chuyện trực tiếp với một người dùng")
+    public ApiResponse<ChatConversationResponse> getOrCreateDirectConversation(
+        @PathVariable String recipientId,
+        Authentication authentication
+    ) {
+        String currentUserId = authentication.getName();
+        return ApiResponse.success(
+            "Lấy cuộc trò chuyện thành công",
+            chatService.getOrCreateDirectConversation(recipientId, currentUserId)
         );
     }
 
