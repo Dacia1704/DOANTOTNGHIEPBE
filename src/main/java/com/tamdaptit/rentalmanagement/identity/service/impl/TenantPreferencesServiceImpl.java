@@ -6,7 +6,6 @@ import java.util.List;
 
 import com.tamdaptit.rentalmanagement.address.entity.Province;
 import com.tamdaptit.rentalmanagement.address.entity.Ward;
-import com.tamdaptit.rentalmanagement.address.repository.NearbyPlaceRepository;
 import com.tamdaptit.rentalmanagement.common.exception.AppException;
 import com.tamdaptit.rentalmanagement.common.exception.ErrorCode;
 import com.tamdaptit.rentalmanagement.identity.dto.request.TenantPreferences;
@@ -30,7 +29,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class TenantPreferencesServiceImpl implements TenantPreferencesService {
     private final TenantProfileRepository profiles;
     private final UserRepository users;
-    private final NearbyPlaceRepository places;
 
     @PersistenceContext
     private EntityManager em;
@@ -78,18 +76,9 @@ public class TenantPreferencesServiceImpl implements TenantPreferencesService {
         p.setPriceMax(r.priceMax());
         p.setAreaMin(r.areaMin());
         p.setAreaMax(r.areaMax());
-        p.setAnchorPlaceId(null);
         p.setAnchorLabel(optional(r.anchorLabel()));
         p.setAnchorLatitude(r.anchorLatitude());
         p.setAnchorLongitude(r.anchorLongitude());
-        if (optional(r.anchorPlaceId()) != null) {
-            var place = places.findById(r.anchorPlaceId())
-                .orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST, "Địa điểm không tồn tại."));
-            p.setAnchorPlaceId(place.getId());
-            p.setAnchorLabel(place.getName());
-            p.setAnchorLatitude(place.getLatitude());
-            p.setAnchorLongitude(place.getLongitude());
-        }
 
         if (p.getAnchorLatitude() == null) {
             p.setAnchorLabel(null);
@@ -157,7 +146,6 @@ public class TenantPreferencesServiceImpl implements TenantPreferencesService {
             p.getPriceMax(),
             p.getAreaMin(),
             p.getAreaMax(),
-            p.getAnchorPlaceId(),
             p.getAnchorLabel(),
             p.getAnchorLatitude(),
             p.getAnchorLongitude(),

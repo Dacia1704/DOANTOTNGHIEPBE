@@ -8,7 +8,9 @@ import com.tamdaptit.rentalmanagement.listing.dto.request.ListingRequest;
 import com.tamdaptit.rentalmanagement.listing.dto.request.ListingSearchRequest;
 import com.tamdaptit.rentalmanagement.listing.dto.response.ListingPriceStatisticsResponse;
 import com.tamdaptit.rentalmanagement.listing.dto.response.ListingResponse;
+import com.tamdaptit.rentalmanagement.listing.entity.Listing;
 import com.tamdaptit.rentalmanagement.listing.entity.enums.ListingStatus;
+import org.springframework.data.domain.Page;
 
 public interface ListingService {
     List<ListingResponse> searchCandidates(ListingSearchRequest request);
@@ -73,6 +75,8 @@ public interface ListingService {
     );
 
     PageResponse<ListingResponse> getPending(int page, int size);
+
+    PageResponse<ListingResponse> toPublishedPage(Page<Listing> listings);
 
     void refreshOwner(String landlordId);
 }

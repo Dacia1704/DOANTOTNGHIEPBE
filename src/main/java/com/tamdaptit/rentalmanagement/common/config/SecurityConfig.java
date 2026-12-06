@@ -88,7 +88,9 @@ public class SecurityConfig {
                         HttpMethod.GET,
                         "/api/listings/mine",
                         "/api/listings/pending",
-                        "/api/listings/admin"
+                        "/api/listings/admin",
+                        "/api/listings/saved",
+                        "/api/listings/saved/ids"
                     )
                     .authenticated()
                     .requestMatchers(HttpMethod.POST, "/api/listings/{id}/reveal-phone", "/api/landlords/{id}/reveal-contact")

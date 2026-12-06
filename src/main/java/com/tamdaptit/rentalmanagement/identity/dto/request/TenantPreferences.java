@@ -25,7 +25,6 @@ public record TenantPreferences(
     @DecimalMin("0") @DecimalMax("9999999999.99") BigDecimal priceMax,
     @DecimalMin("0") @DecimalMax("999999.99") BigDecimal areaMin,
     @DecimalMin("0") @DecimalMax("999999.99") BigDecimal areaMax,
-    @Size(max = 36) String anchorPlaceId,
     @Size(max = 255) String anchorLabel,
     @DecimalMin("-90") @DecimalMax("90") BigDecimal anchorLatitude,
     @DecimalMin("-180") @DecimalMax("180") BigDecimal anchorLongitude,

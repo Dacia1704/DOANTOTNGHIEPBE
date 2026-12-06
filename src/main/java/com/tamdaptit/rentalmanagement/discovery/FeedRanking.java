@@ -47,10 +47,42 @@ public class FeedRanking {
         BigDecimal minArea,
         BigDecimal maxArea,
         String roomType,
-        boolean enabled
+        boolean enabled,
+        BigDecimal anchorLatitude,
+        BigDecimal anchorLongitude,
+        BigDecimal maxDistanceKm
     ) {
+        public Preferences(
+            String provinceId,
+            String province,
+            List<String> wards,
+            List<String> wardNames,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            BigDecimal minArea,
+            BigDecimal maxArea,
+            String roomType,
+            boolean enabled
+        ) {
+            this(
+                provinceId,
+                province,
+                wards,
+                wardNames,
+                minPrice,
+                maxPrice,
+                minArea,
+                maxArea,
+                roomType,
+                enabled,
+                null,
+                null,
+                null
+            );
+        }
+
         public static Preferences empty() {
-            return new Preferences("", "", List.of(), List.of(), null, null, null, null, "", false);
+            return new Preferences("", "", List.of(), List.of(), null, null, null, null, "", false, null, null, null);
         }
 
         public String key() {
@@ -76,6 +108,7 @@ public class FeedRanking {
 
         var rows = jdbc.queryForList("""
             SELECT tp.id,tp.desired_province_id,tp.desired_ward_id,tp.price_min,tp.price_max,tp.area_min,tp.area_max,
+              tp.anchor_latitude,tp.anchor_longitude,tp.max_distance_km,
               p.name province_name,w.name ward_name,rt.name room_type
             FROM tenant_profiles tp JOIN users u ON u.id=tp.user_id AND u.status='ACTIVE'
             LEFT JOIN provinces p ON p.id=tp.desired_province_id
@@ -115,7 +148,10 @@ public class FeedRanking {
             decimal(row, "area_min"),
             decimal(row, "area_max"),
             str(row, "room_type"),
-            true
+            true,
+            decimal(row, "anchor_latitude"),
+            decimal(row, "anchor_longitude"),
+            decimal(row, "max_distance_km")
         );
     }
 
@@ -241,7 +277,13 @@ public class FeedRanking {
             }
         }
 
-        var items = new ArrayList<Item>();
+        var inRegion = new ArrayList<Item>();
+        var farAway = new ArrayList<Item>();
+        boolean hasExplicitAreaFilter = (query.wardId() != null && !query.wardId().isBlank()) ||
+            (query.provinceId() != null && !query.provinceId().isBlank()) ||
+            query.radiusKm() != null ||
+            query.south() != null;
+
         for (var listing : listings) {
             var property = listing.property();
             var rooms = matchingRooms(listing, query, true);
@@ -269,21 +311,68 @@ public class FeedRanking {
             double engagement = Math.min(1, (stat[1] + 1) / (Math.max(stat[0], stat[1]) + 10));
             double fresh = freshness(listing.publishedAt(), 30 * 24);
             var seen = exposure.getOrDefault(listing.id(), new Exposure(0, 0));
+            double distancePenalty = !hasExplicitAreaFilter ? distancePenalty(prefs, property.provinceId(), property.wardId(), property.wardName() + " " + property.provinceName(), property.latitude(), property.longitude()) : 0.0;
             double score = (.35 * relevant + .25 * quality + .25 * engagement + .15 * fresh) / (1 + .15 * seen.mine())
-                - .025 * Math.log1p(seen.total());
-            items.add(
-                new Item(
-                    listing.id(),
-                    listing.landlordId(),
-                    listing.priorityLevel() == null ? 0 : listing.priorityLevel(),
-                    score,
-                    fresh,
-                    seen.total()
-                )
+                - .025 * Math.log1p(seen.total())
+                - distancePenalty;
+            var item = new Item(
+                listing.id(),
+                listing.landlordId(),
+                listing.priorityLevel() == null ? 0 : listing.priorityLevel(),
+                score,
+                fresh,
+                seen.total()
             );
+            if (distancePenalty >= 0.35) {
+                farAway.add(item);
+            } else {
+                inRegion.add(item);
+            }
         }
 
-        return interleave(items, true);
+        if (farAway.isEmpty()) {
+            return interleave(inRegion, true);
+        }
+        var ordered = new ArrayList<>(interleave(inRegion, true));
+        ordered.addAll(interleave(farAway, true));
+        return ordered;
+    }
+
+    private static double distancePenalty(
+        Preferences p,
+        String provinceId,
+        String wardId,
+        String text,
+        BigDecimal lat,
+        BigDecimal lng
+    ) {
+        if (!p.enabled()) {
+            return 0.0;
+        }
+        if (p.anchorLatitude() != null && p.anchorLongitude() != null && lat != null && lng != null) {
+            double distKm = haversineKm(p.anchorLatitude(), p.anchorLongitude(), lat, lng);
+            double maxKm = p.maxDistanceKm() != null ? p.maxDistanceKm().doubleValue() : 10.0;
+            if (distKm <= maxKm) {
+                return 0.0;
+            }
+            double excessRatio = (distKm - maxKm) / Math.max(maxKm, 1.0);
+            return Math.min(0.85, 0.25 * Math.log1p(excessRatio));
+        }
+        double loc = location(p, provinceId, wardId, text);
+        if ((!p.provinceId().isBlank() || !p.wards().isEmpty()) && loc == 0.0) {
+            return 0.50;
+        }
+        return 0.0;
+    }
+
+    private static double haversineKm(BigDecimal lat1, BigDecimal lon1, BigDecimal lat2, BigDecimal lon2) {
+        double rad = Math.PI / 180.0;
+        double dLat = (lat2.doubleValue() - lat1.doubleValue()) * rad;
+        double dLon = (lon2.doubleValue() - lon1.doubleValue()) * rad;
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+            + Math.cos(lat1.doubleValue() * rad) * Math.cos(lat2.doubleValue() * rad)
+                * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return 6371.0 * 2.0 * Math.atan2(Math.sqrt(a), Math.sqrt(1.0 - a));
     }
 
     private double roomRelevance(
@@ -292,17 +381,39 @@ public class FeedRanking {
         Preferences p,
         ListingSearchRequest q
     ) {
-        double loc = (q.wardId() != null && !q.wardId().isBlank()) ||
-            (q.provinceId() != null && !q.provinceId().isBlank()) ||
-            q.radiusKm() != null ||
-            q.south() != null
-                ? 1
-                : location(
-                    p,
-                    listing.property().provinceId(),
-                    listing.property().wardId(),
-                    listing.property().wardName() + " " + listing.property().provinceName()
+        double loc;
+        if (
+            (q.wardId() != null && !q.wardId().isBlank()) ||
+                (q.provinceId() != null && !q.provinceId().isBlank()) ||
+                q.radiusKm() != null ||
+                q.south() != null
+        ) {
+            loc = 1;
+        } else {
+            loc = location(
+                p,
+                listing.property().provinceId(),
+                listing.property().wardId(),
+                listing.property().wardName() + " " + listing.property().provinceName()
+            );
+            if (
+                p.enabled() &&
+                    p.anchorLatitude() != null &&
+                    p.anchorLongitude() != null &&
+                    listing.property().latitude() != null &&
+                    listing.property().longitude() != null
+            ) {
+                double distKm = haversineKm(
+                    p.anchorLatitude(),
+                    p.anchorLongitude(),
+                    listing.property().latitude(),
+                    listing.property().longitude()
                 );
+                double maxKm = p.maxDistanceKm() != null ? p.maxDistanceKm().doubleValue() : 10.0;
+                double anchorScore = Math.max(0.0, 1.0 - distKm / Math.max(maxKm, 1.0));
+                loc = Math.max(loc, anchorScore);
+            }
+        }
         BigDecimal min = q.minPrice() != null ? q.minPrice() : p.minPrice();
         BigDecimal max = q.maxPrice() != null ? q.maxPrice() : p.maxPrice();
         String type = q.roomTypeName() != null ? q.roomTypeName() : p.roomType();

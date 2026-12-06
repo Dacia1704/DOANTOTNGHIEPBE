@@ -808,4 +808,10 @@ public class ListingServiceImpl implements ListingService {
 
         repository.flush();
     }
+
+    @Transactional(readOnly = true)
+    @Override
+    public PageResponse<ListingResponse> toPublishedPage(Page<Listing> result) {
+        return page(result, now());
+    }
 }
