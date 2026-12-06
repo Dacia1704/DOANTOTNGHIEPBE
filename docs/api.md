@@ -52,7 +52,7 @@ Lưu ý:
 ```json
 {
   "code": 200,
-  "message": "Đăng ký thành công",
+  "message": "Đăng ký thành công. Vui lòng kiểm tra email để xác thực tài khoản",
   "data": {
     "id": "d5f8c0ba-7f79-4a4a-8d87-1cbb0d0f4ef1",
     "email": "tenant@gmail.com",
@@ -64,11 +64,12 @@ Lưu ý:
       "ROLE_TENANT",
       "LISTING_READ"
     ],
-    "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
-    "refreshToken": "eyJhbGciOiJIUzI1NiJ9..."
+    "emailVerificationRequired": true
   }
 }
 ```
+
+Backend gửi OTP đến email đăng ký. Sau khi đăng ký thành công, giao diện chuyển sang nhập OTP. Người dùng xác thực email rồi gọi API đăng nhập để nhận token.
 
 ### 1.2 Đăng nhập
 - Method: POST
@@ -104,6 +105,8 @@ Lưu ý:
 }
 ```
 
+Tài khoản chưa xác thực email nhận HTTP 403 với `errorCode: "EMAIL_NOT_VERIFIED"` nếu mật khẩu đúng.
+
 ### 1.3 Làm mới token
 - Method: POST
 - URL: /api/auth/refresh
@@ -125,6 +128,8 @@ Lưu ý:
   }
 }
 ```
+
+Tài khoản chưa xác thực email nhận HTTP 403 với `errorCode: "EMAIL_NOT_VERIFIED"` khi gửi refresh token còn hợp lệ.
 
 ### 1.4 Đăng xuất
 - Method: POST
@@ -209,7 +214,7 @@ Authorization: Bearer <access_token>
 
 - Lỗi: 400 nếu OTP sai/hết hạn/đã dùng, request không hợp lệ, xác nhận mật khẩu không khớp hoặc mật khẩu mới trùng mật khẩu hiện tại; 404 nếu không tìm thấy email sau khi kiểm tra OTP.
 
-### 1.7 Gửi OTP xác thực email
+### 1.7 Gửi lại OTP xác thực email
 
 - Method: POST
 - URL: /api/auth/send-verify-email
@@ -251,8 +256,8 @@ Authorization: Bearer <access_token>
 }
 ```
 
-- `email`: bắt buộc, email hợp lệ; `otp`: bắt buộc, chuỗi đúng 6 ký tự, lấy từ `/api/auth/send-verify-email`.
-- Thành công sẽ cập nhật `emailVerifiedAt` và xóa OTP đã dùng.
+- Cần email hợp lệ và OTP 6 chữ số nhận được sau khi đăng ký hoặc yêu cầu gửi lại.
+- Khi xác thực thành công, backend ghi thời điểm xác thực, xóa OTP đã dùng và vô hiệu hóa các token cũ. Gọi `POST /api/auth/login` để nhận token mới.
 - Response thành công (HTTP 200):
 
 ```json
@@ -268,9 +273,9 @@ Authorization: Bearer <access_token>
 
 - Cấu hình hiện tại: OTP gồm 6 chữ số, hết hạn sau 300 giây (5 phút); thời gian chờ gửi lại là 60 giây cho mỗi email và mỗi mục đích.
 - Gửi lại thành công sẽ thay thế OTP cũ của cùng email và mục đích. OTP chỉ dùng một lần; dùng xong vẫn phải chờ hết thời gian chờ nếu muốn gửi lại.
-- **Đổi mật khẩu khi đã đăng nhập:** gọi `PUT /api/users/me/password` với access token và mật khẩu hiện tại; không cần OTP hoặc xác thực email trước đó. Xem mục 4.3.
+- **Đổi mật khẩu khi đã đăng nhập.** Gọi `PUT /api/users/me/password` với access token và mật khẩu hiện tại. Xem mục 4.3.
 - **Quên mật khẩu:** gọi `POST /api/auth/forgot-password` → lấy OTP mới trong email → gọi `POST /api/auth/reset-password`.
-- **Xác thực email:** gọi `POST /api/auth/send-verify-email` → lấy OTP trong email → gọi `POST /api/auth/verify-email`.
+- **Đăng ký và xác thực email.** Gọi `POST /api/auth/register` → nhập OTP từ email tại `POST /api/auth/verify-email` → gọi `POST /api/auth/login`. Dùng `POST /api/auth/send-verify-email` để yêu cầu OTP mới khi cần.
 - OTP của hai mục đích được lưu riêng biệt. Xác thực email thành công không cấp quyền đặt lại mật khẩu và không thay thế OTP quên mật khẩu.
 
 ---

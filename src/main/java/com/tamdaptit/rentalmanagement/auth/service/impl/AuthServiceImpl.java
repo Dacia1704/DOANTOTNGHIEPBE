@@ -37,7 +37,6 @@ import com.tamdaptit.rentalmanagement.identity.repository.RoleRepository;
 import com.tamdaptit.rentalmanagement.identity.repository.UserRepository;
 import com.tamdaptit.rentalmanagement.identity.repository.UserRoleRepository;
 import io.jsonwebtoken.Claims;
-import jakarta.validation.constraints.Email;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
@@ -45,6 +44,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 @RequiredArgsConstructor
@@ -129,17 +130,14 @@ public class AuthServiceImpl implements AuthService {
         User savedUser = userRepository.save(user);
         userRoleRepository.save(UserRole.builder().user(savedUser).role(role).build());
 
-        // Nap lai user kem roles + permissions de build authorities
         User userWithRoles = userRepository
             .findByIdWithRolesAndPermissions(savedUser.getId())
             .orElse(savedUser);
 
-        List<String> authorities = jwtTokenService.buildAuthorities(userWithRoles);
-        String accessToken = jwtTokenService.generateAccessToken(userWithRoles);
-        String rawRefreshToken = jwtTokenService.generateRefreshToken(userWithRoles);
-        saveRefreshToken(savedUser, rawRefreshToken);
-
-        return authMapper.toRegisterResponse(userWithRoles, authorities, accessToken, rawRefreshToken);
+        prepareEmailVerification(email);
+        return authMapper.toRegisterResponse(
+            userWithRoles, role.getCode(), jwtTokenService.buildAuthorities(userWithRoles)
+        );
     }
 
     @Override
@@ -163,6 +161,7 @@ public class AuthServiceImpl implements AuthService {
             );
         }
 
+        ensureEmailVerified(user);
         List<String> authorities = jwtTokenService.buildAuthorities(user);
         String accessToken = jwtTokenService.generateAccessToken(user);
         String rawRefreshToken = jwtTokenService.generateRefreshToken(user);
@@ -210,6 +209,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         ensureActive(user);
+        ensureEmailVerified(user);
 
         // Thu hoi token cu truoc khi cap token moi (rotation)
         refreshToken.setRevoked(true);
@@ -263,6 +263,12 @@ public class AuthServiceImpl implements AuthService {
 
         if (user.getStatus() == UserStatus.INACTIVE) {
             throw new AppException(ErrorCode.USER_INACTIVE);
+        }
+    }
+
+    private void ensureEmailVerified(User user) {
+        if (user.getEmailVerifiedAt() == null) {
+            throw new AppException(ErrorCode.EMAIL_NOT_VERIFIED);
         }
     }
 
@@ -354,22 +360,20 @@ public class AuthServiceImpl implements AuthService {
     // =========================================================
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public void sendVerifyEmail(SendVerifyEmailRequest request) {
         String email = normalizeEmail(request.email());
 
-        // Kiem tra cooldown
-        otpService.checkCooldown(email, OtpPurpose.EMAIL_VERIFY);
-
-        User user = userRepository.findByEmailIgnoreCase(email)
+        User user = userRepository.findByEmailForUpdate(email)
             .orElseThrow(() -> new AppException(ErrorCode.EMAIL_NOT_FOUND));
 
         if (user.getEmailVerifiedAt() != null) {
             throw new AppException(ErrorCode.EMAIL_ALREADY_VERIFIED);
         }
 
-        String otp = otpService.generateAndSave(email, OtpPurpose.EMAIL_VERIFY);
-        emailService.sendOtpEmail(email, otp, OtpPurpose.EMAIL_VERIFY);
+        String accountEmail = normalizeEmail(user.getEmail());
+        otpService.checkCooldown(accountEmail, OtpPurpose.EMAIL_VERIFY);
+        prepareEmailVerification(accountEmail);
     }
 
     @Override
@@ -377,7 +381,7 @@ public class AuthServiceImpl implements AuthService {
     public void verifyEmail(VerifyEmailRequest request) {
         String email = normalizeEmail(request.email());
 
-        User user = userRepository.findByEmailIgnoreCase(email)
+        User user = userRepository.findByEmailForUpdate(email)
             .orElseThrow(() -> new AppException(ErrorCode.EMAIL_NOT_FOUND));
 
         if (user.getEmailVerifiedAt() != null) {
@@ -385,9 +389,25 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // Xac thuc OTP
-        otpService.verify(email, request.otp(), OtpPurpose.EMAIL_VERIFY);
+        otpService.verify(normalizeEmail(user.getEmail()), request.otp(), OtpPurpose.EMAIL_VERIFY);
 
         user.setEmailVerifiedAt(LocalDateTime.now());
+        // Invalidate sessions issued before email verification was required.
+        user.setAuthVersion(user.getAuthVersion() + 1);
         userRepository.save(user);
+    }
+
+    private void prepareEmailVerification(String email) {
+        String otp = otpService.generateAndSave(email, OtpPurpose.EMAIL_VERIFY);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    emailService.sendOtpEmail(email, otp, OtpPurpose.EMAIL_VERIFY);
+                }
+            });
+        } else {
+            emailService.sendOtpEmail(email, otp, OtpPurpose.EMAIL_VERIFY);
+        }
     }
 }
