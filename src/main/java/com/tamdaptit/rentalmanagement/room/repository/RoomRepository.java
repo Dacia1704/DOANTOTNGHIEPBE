@@ -45,6 +45,24 @@ public interface RoomRepository extends JpaRepository<Room, String> {
 
     boolean existsByRoomType_Id(String roomTypeId);
 
+    @EntityGraph(attributePaths = { "roomType", "property", "property.province", "property.ward" })
+    @Query("""
+        select r from Room r join r.roomType rt
+        where r.property.landlord.id = :ownerId
+          and (:propertyId is null or r.property.id = :propertyId)
+          and (:keyword = ''
+            or locate(lower(:keyword), lower(r.roomNumber)) > 0
+            or locate(lower(:keyword), lower(concat(
+                case when r.roomNumber = 'LEGACY' then 'Đơn vị cho thuê' else r.roomNumber end,
+                ' ', rt.name))) > 0)
+        """)
+    Page<Room> searchMine(
+        @Param("ownerId") String ownerId,
+        @Param("propertyId") String propertyId,
+        @Param("keyword") String keyword,
+        Pageable pageable
+    );
+
     @Query("""
             select r from Room r join fetch r.roomType join fetch r.property p join fetch p.province join fetch p.ward
             where (:ownerId is null or r.property.landlord.id = :ownerId)

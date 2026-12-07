@@ -21,4 +21,6 @@ public interface PropertyService {
         int page,
         int size
     );
+
+    PageResponse<PropertyResponse> mine(String userId, int page, int size, String keyword);
 }

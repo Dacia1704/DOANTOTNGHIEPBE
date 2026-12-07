@@ -19,4 +19,16 @@ public interface PropertyRepository extends JpaRepository<Property, String> {
     boolean existsByPropertyType_Id(String typeId);
 
     Page<Property> findByLandlord_Id(String ownerId, Pageable pageable);
+
+    @Query("""
+        select p from Property p
+        where p.landlord.id = :ownerId
+          and (locate(lower(:keyword), lower(p.name)) > 0
+            or locate(lower(:keyword), lower(concat(p.addressLine, ', ', p.ward.name, ', ', p.province.name))) > 0)
+        """)
+    Page<Property> searchMine(
+        @Param("ownerId") String ownerId,
+        @Param("keyword") String keyword,
+        Pageable pageable
+    );
 }

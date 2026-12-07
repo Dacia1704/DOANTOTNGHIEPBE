@@ -219,12 +219,23 @@ public class PropertyServiceImpl implements PropertyService {
         int page,
         int size
     ) {
+        return mine(userId, page, size, null);
+    }
+
+    @Override
+    public PageResponse<PropertyResponse> mine(String userId, int page, int size, String keyword) {
         if (page < 0 || size < 1 || size > 100) {
             throw new AppException(ErrorCode.INVALID_REQUEST);
         }
 
-        var result = properties
-            .findByLandlord_Id(userId, PageRequest.of(page, size, Sort.by("createdAt").descending()));
+        var pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        var result = keyword == null || keyword.isBlank()
+            ? properties.findByLandlord_Id(userId, pageable)
+            : properties.searchMine(
+                userId,
+                keyword.strip(),
+                pageable.withSort(pageable.getSort().and(Sort.by("id")))
+            );
         return PageResponse.<PropertyResponse>builder()
             .currentPage(result.getNumber())
             .pageSize(result.getSize())

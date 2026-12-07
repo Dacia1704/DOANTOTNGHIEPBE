@@ -54,13 +54,17 @@ public class PropertyController {
     }
 
     @GetMapping("/mine")
-    @Operation(summary = "Danh sách cơ sở của chủ trọ đang đăng nhập")
+    @Operation(summary = "Tìm cơ sở của chủ trọ theo tên hoặc địa chỉ")
     public ApiResponse<PageResponse<PropertyResponse>> mine(
         Principal principal,
         @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "10") int size
+        @RequestParam(defaultValue = "10") int size,
+        @RequestParam(required = false) String keyword
     ) {
-        return ApiResponse.success("Lấy danh sách cơ sở thành công", properties.mine(principal.getName(), page, size));
+        return ApiResponse.success(
+            "Lấy danh sách cơ sở thành công",
+            properties.mine(principal.getName(), page, size, keyword)
+        );
     }
 
     @GetMapping("/{id}")

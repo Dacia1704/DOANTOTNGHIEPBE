@@ -198,6 +198,19 @@ public class RoomServiceImpl implements RoomService {
     }
 
     @Override
+    public PageResponse<RoomResponse> mine(String userId, int page, int size, String keyword, String propertyId) {
+        String query = keyword == null ? "" : keyword.strip();
+        String scope = propertyId == null || propertyId.isBlank() ? null : propertyId.strip();
+        if (query.isEmpty() && scope == null) {
+            return mine(userId, page, size);
+        }
+
+        validatePage(page, size);
+        var pageable = PageRequest.of(page, size, Sort.by("createdAt").descending().and(Sort.by("id")));
+        return page(rooms.searchMine(userId, scope, query, pageable));
+    }
+
+    @Override
     public RoomResponse get(String userId, String id) {
         return responses(List.of(owned(userId, id))).get(0);
     }

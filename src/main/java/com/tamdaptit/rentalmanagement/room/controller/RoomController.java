@@ -10,6 +10,7 @@ import com.tamdaptit.rentalmanagement.room.dto.request.RoomRequest;
 import com.tamdaptit.rentalmanagement.room.dto.response.RoomResponse;
 import com.tamdaptit.rentalmanagement.room.entity.enums.RoomRentalStatus;
 import com.tamdaptit.rentalmanagement.room.service.RoomService;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -98,13 +99,18 @@ public class RoomController {
 
     @GetMapping("/mine")
     @PreAuthorize("hasRole('LANDLORD')")
+    @Operation(summary = "Tìm phòng của chủ trọ theo số hoặc loại phòng, có thể giới hạn theo cơ sở")
     public ApiResponse<PageResponse<RoomResponse>> mine(
         Principal principal,
         @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "10") int size
+        @RequestParam(defaultValue = "10") int size,
+        @RequestParam(required = false) String keyword,
+        @RequestParam(required = false) String propertyId
     ) {
-        return ApiResponse
-            .success("Lấy danh sách phòng của tôi thành công", rooms.mine(principal.getName(), page, size));
+        return ApiResponse.success(
+            "Lấy danh sách phòng của tôi thành công",
+            rooms.mine(principal.getName(), page, size, keyword, propertyId)
+        );
     }
 
     @GetMapping("/mine/filter")

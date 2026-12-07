@@ -53,6 +53,8 @@ public interface RoomService {
         int size
     );
 
+    PageResponse<RoomResponse> mine(String userId, int page, int size, String keyword, String propertyId);
+
     RoomResponse get(String userId, String id);
 
     RoomResponse getForAdmin(String id);
