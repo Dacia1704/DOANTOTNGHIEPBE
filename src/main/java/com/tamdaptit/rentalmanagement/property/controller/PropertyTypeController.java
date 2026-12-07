@@ -31,13 +31,14 @@ public class PropertyTypeController {
     PropertyTypeService propertyTypeService;
 
     @GetMapping
-    @Operation(summary = "Lấy danh sách loại bất động sản có phân trang")
+    @Operation(summary = "Lấy danh sách loại bất động sản có phân trang và lọc theo tên")
     public ApiResponse<PageResponse<PropertyTypeResponse>> getAll(
         @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "10") int size
+        @RequestParam(defaultValue = "10") int size,
+        @RequestParam(required = false) String name
     ) {
         return ApiResponse
-            .success("Lấy danh sách loại bất động sản thành công", propertyTypeService.getAll(page, size));
+            .success("Lấy danh sách loại bất động sản thành công", propertyTypeService.getAll(page, size, name));
     }
 
     @GetMapping("/{id}")

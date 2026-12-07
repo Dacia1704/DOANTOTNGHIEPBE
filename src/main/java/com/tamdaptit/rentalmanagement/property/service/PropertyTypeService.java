@@ -5,7 +5,7 @@ import com.tamdaptit.rentalmanagement.property.dto.request.PropertyTypeRequest;
 import com.tamdaptit.rentalmanagement.property.dto.response.PropertyTypeResponse;
 
 public interface PropertyTypeService {
-    PageResponse<PropertyTypeResponse> getAll(int page, int size);
+    PageResponse<PropertyTypeResponse> getAll(int page, int size, String name);
 
     PropertyTypeResponse getById(String id);
 

@@ -27,10 +27,12 @@ public class PropertyTypeServiceImpl implements PropertyTypeService {
     private final PropertyTypeMapper mapper;
 
     @Override
-    @Cacheable("propertyTypes")
-    public PageResponse<PropertyTypeResponse> getAll(int page, int size) {
-        var result = propertyTypes
-            .findAll(PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 100), Sort.by("name")));
+    @Cacheable(cacheNames = "propertyTypes", condition = "#name == null")
+    public PageResponse<PropertyTypeResponse> getAll(int page, int size, String name) {
+        var pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 100), Sort.by("name"));
+        var result = name == null || name.isBlank()
+            ? propertyTypes.findAll(pageable)
+            : propertyTypes.findByNameContainingIgnoreCase(name.strip(), pageable);
         return PageResponse.<PropertyTypeResponse>builder()
             .currentPage(result.getNumber())
             .pageSize(result.getSize())
