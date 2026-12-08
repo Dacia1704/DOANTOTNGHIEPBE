@@ -14,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
@@ -27,6 +28,24 @@ public interface RoomRepository extends JpaRepository<Room, String> {
     @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
     @Query("select r from Room r where r.id = :roomId")
     Optional<Room> findByIdForUpdate(@Param("roomId") String roomId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+    @Query("select r from Room r where r.property.id = :propertyId order by r.id")
+    List<Room> findByPropertyForUpdate(@Param("propertyId") String propertyId);
+
+    @Query("""
+        select count(r) > 0 from Room r
+        where r.property.id = :propertyId
+          and (exists (select rr.id from RentalRequest rr where rr.room = r)
+            or exists (select ra.id from RentalAgreement ra where ra.room = r)
+            or exists (select review.id from RoomReview review where review.room = r))
+        """)
+    boolean hasRentalHistory(@Param("propertyId") String propertyId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from Room r where r.property.id = :propertyId")
+    void deleteByProperty(@Param("propertyId") String propertyId);
 
     List<Room> findByProperty_IdOrderByRoomNumberAsc(String propertyId);
 
@@ -44,6 +63,24 @@ public interface RoomRepository extends JpaRepository<Room, String> {
     List<Room> findAllByProperty_IdIn(Collection<String> propertyIds);
 
     boolean existsByRoomType_Id(String roomTypeId);
+
+    @EntityGraph(attributePaths = { "roomType", "property", "property.province", "property.ward" })
+    @Query("""
+        select r from Room r join r.roomType rt
+        where r.property.landlord.id = :ownerId
+          and (:propertyId is null or r.property.id = :propertyId)
+          and (:keyword = ''
+            or locate(lower(:keyword), lower(r.roomNumber)) > 0
+            or locate(lower(:keyword), lower(concat(
+                case when r.roomNumber = 'LEGACY' then 'Đơn vị cho thuê' else r.roomNumber end,
+                ' ', rt.name))) > 0)
+        """)
+    Page<Room> searchMine(
+        @Param("ownerId") String ownerId,
+        @Param("propertyId") String propertyId,
+        @Param("keyword") String keyword,
+        Pageable pageable
+    );
 
     @Query("""
             select r from Room r join fetch r.roomType join fetch r.property p join fetch p.province join fetch p.ward

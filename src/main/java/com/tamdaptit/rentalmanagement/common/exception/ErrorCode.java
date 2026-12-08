@@ -205,6 +205,7 @@ public enum ErrorCode {
 
     PROPERTY_NOT_FOUND(HttpStatus.NOT_FOUND, "Cơ sở cho thuê không tồn tại"),
     NOT_PROPERTY_OWNER(HttpStatus.FORBIDDEN, "Bạn không phải chủ cơ sở cho thuê"),
+    PROPERTY_IN_USE(HttpStatus.CONFLICT, "Cơ sở có tin đăng hoặc dữ liệu thuê liên quan, không thể xóa"),
     PROPERTY_TYPE_NOT_FOUND(HttpStatus.NOT_FOUND, "Loại bất động sản không tồn tại"),
     PROPERTY_TYPE_ALREADY_EXISTS(HttpStatus.CONFLICT, "Tên loại bất động sản đã tồn tại"),
     PROPERTY_TYPE_IN_USE(HttpStatus.CONFLICT, "Loại bất động sản đang được sử dụng"),

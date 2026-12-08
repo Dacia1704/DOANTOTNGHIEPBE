@@ -21,6 +21,8 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ListingRepository extends JpaRepository<Listing, String> {
+    boolean existsByProperty_Id(String propertyId);
+
     @Query(
         "select l from Listing l where " + PUBLIC_CONDITION
             + " and lower(l.title) like lower(concat('%', :query, '%')) order by l.publishedAt desc,l.id"
