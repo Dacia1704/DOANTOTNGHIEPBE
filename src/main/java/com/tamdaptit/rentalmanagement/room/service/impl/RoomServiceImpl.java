@@ -388,6 +388,9 @@ public class RoomServiceImpl implements RoomService {
         if (!room.getProperty().getId().equals(request.propertyId())) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Không được chuyển phòng sang cơ sở khác");
         }
+        if (room.getProperty().getRentalMode() == PropertyRentalMode.BY_ROOM && request.floorNumber() == null) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Phải khai báo tầng của phòng (tầng trệt là 0)");
+        }
 
         String number = request.roomNumber().trim();
         if (

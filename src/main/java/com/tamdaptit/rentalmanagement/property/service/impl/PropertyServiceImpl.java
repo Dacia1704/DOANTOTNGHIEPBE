@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import com.tamdaptit.rentalmanagement.address.repository.ProvinceRepository;
 import com.tamdaptit.rentalmanagement.address.repository.WardRepository;
@@ -14,11 +15,14 @@ import com.tamdaptit.rentalmanagement.common.dto.PageResponse;
 import com.tamdaptit.rentalmanagement.common.exception.AppException;
 import com.tamdaptit.rentalmanagement.common.exception.ErrorCode;
 import com.tamdaptit.rentalmanagement.identity.repository.UserRepository;
+import com.tamdaptit.rentalmanagement.listing.repository.ListingRepository;
 import com.tamdaptit.rentalmanagement.property.dto.request.CreatePropertyRequest;
 import com.tamdaptit.rentalmanagement.property.dto.request.PropertyLocationRequest;
+import com.tamdaptit.rentalmanagement.property.dto.request.UpdatePropertyRequest;
 import com.tamdaptit.rentalmanagement.property.dto.response.PropertyResponse;
 import com.tamdaptit.rentalmanagement.property.entity.Property;
 import com.tamdaptit.rentalmanagement.property.entity.PropertyAmenity;
+import com.tamdaptit.rentalmanagement.property.entity.PropertyImage;
 import com.tamdaptit.rentalmanagement.property.entity.enums.PropertyRentalMode;
 import com.tamdaptit.rentalmanagement.property.mapper.PropertyMapper;
 import com.tamdaptit.rentalmanagement.property.repository.PropertyAmenityRepository;
@@ -32,17 +36,22 @@ import com.tamdaptit.rentalmanagement.room.entity.Amenity;
 import com.tamdaptit.rentalmanagement.room.entity.Room;
 import com.tamdaptit.rentalmanagement.room.entity.RoomAmenity;
 import com.tamdaptit.rentalmanagement.room.entity.RoomImage;
+import com.tamdaptit.rentalmanagement.room.entity.enums.RoomRentalStatus;
 import com.tamdaptit.rentalmanagement.room.mapper.RoomMapper;
 import com.tamdaptit.rentalmanagement.room.repository.AmenityRepository;
 import com.tamdaptit.rentalmanagement.room.repository.RoomAmenityRepository;
 import com.tamdaptit.rentalmanagement.room.repository.RoomImageRepository;
 import com.tamdaptit.rentalmanagement.room.repository.RoomRepository;
 import com.tamdaptit.rentalmanagement.room.repository.RoomTypeRepository;
+import com.tamdaptit.rentalmanagement.storage.service.FileStorageService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 @RequiredArgsConstructor
@@ -63,6 +72,8 @@ public class PropertyServiceImpl implements PropertyService {
     private final PropertyMapper propertyMapper;
     private final RoomMapper roomMapper;
     private final RentalAvailabilityService booking;
+    private final ListingRepository listings;
+    private final FileStorageService storage;
 
     @Override
     @Transactional
@@ -119,16 +130,28 @@ public class PropertyServiceImpl implements PropertyService {
 
     @Override
     @Transactional
+    public PropertyResponse update(String userId, String id, UpdatePropertyRequest request) {
+        Property property = findOwnedForUpdate(userId, id);
+        var propertyType = propertyTypes.findById(request.propertyTypeId())
+            .orElseThrow(() -> new AppException(ErrorCode.PROPERTY_TYPE_NOT_FOUND));
+        var updatedAmenities = findAmenities(request.amenityIds());
+
+        property.setName(request.name().trim());
+        property.setPropertyType(propertyType);
+        property.setTotalFloors(request.totalFloors());
+        replaceAmenities(property, updatedAmenities);
+        properties.flush();
+        return response(property);
+    }
+
+    @Override
+    @Transactional
     public PropertyResponse updateLocation(
         String userId,
         String id,
         PropertyLocationRequest request
     ) {
-        Property property = properties.findLockedById(id)
-            .orElseThrow(() -> new AppException(ErrorCode.PROPERTY_NOT_FOUND));
-        if (!property.getLandlord().getId().equals(userId)) {
-            throw new AppException(ErrorCode.NOT_PROPERTY_OWNER);
-        }
+        Property property = findOwnedForUpdate(userId, id);
 
         validateCoordinates(request.latitude(), request.longitude());
         var province = provinces.findById(request.provinceId())
@@ -177,6 +200,9 @@ public class PropertyServiceImpl implements PropertyService {
             ) {
                 throw new AppException(ErrorCode.INVALID_REQUEST, "Tầng/phòng không hợp lệ");
             }
+            if (request.rentalMode() == PropertyRentalMode.BY_ROOM && floor.floorNumber() == null) {
+                throw new AppException(ErrorCode.INVALID_REQUEST, "Phải khai báo tầng của từng phòng (tầng trệt là 0)");
+            }
 
             for (var room : floor.rooms()) {
                 if (
@@ -211,6 +237,51 @@ public class PropertyServiceImpl implements PropertyService {
         }
 
         return response(property);
+    }
+
+    @Override
+    @Transactional
+    public void delete(String userId, String id) {
+        findOwnedForUpdate(userId, id);
+        if (listings.existsByProperty_Id(id)) {
+            throw new AppException(ErrorCode.PROPERTY_IN_USE, "Cơ sở đã có tin đăng, không thể xóa");
+        }
+
+        var units = rooms.findByPropertyForUpdate(id);
+        if (units.stream().anyMatch(room -> room.getRentalStatus() == RoomRentalStatus.RENTED)) {
+            throw new AppException(ErrorCode.PROPERTY_IN_USE, "Cơ sở có phòng đang cho thuê, không thể xóa");
+        }
+        if (rooms.hasRentalHistory(id)) {
+            throw new AppException(ErrorCode.PROPERTY_IN_USE, "Cơ sở có lịch sử thuê, không thể xóa");
+        }
+
+        var roomIds = units.stream().map(Room::getId).toList();
+        var sharedImages = propertyImages.findAllByProperty_IdOrderBySortOrderAsc(id);
+        var unitImages = roomIds.isEmpty() ? List.<RoomImage>of() : roomImages.findAllByRoomIds(roomIds);
+        var publicIds = Stream.concat(
+            sharedImages.stream().map(PropertyImage::getPublicId),
+            unitImages.stream().map(RoomImage::getPublicId)
+        ).filter(publicId -> publicId != null && !publicId.isBlank()).distinct().toList();
+
+        try {
+            rooms.deleteByProperty(id);
+            properties.deleteById(id);
+            properties.flush();
+        } catch (DataIntegrityViolationException ex) {
+            // The room foreign keys protect rental requests, agreements and reviews.
+            throw new AppException(ErrorCode.PROPERTY_IN_USE);
+        }
+
+        if (!publicIds.isEmpty()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        storage.deleteAll(publicIds);
+                    }
+                }
+            );
+        }
     }
 
     @Override
@@ -257,6 +328,31 @@ public class PropertyServiceImpl implements PropertyService {
                     .orElseThrow(() -> new AppException(ErrorCode.AMENITY_NOT_FOUND))
             )
             .toList();
+    }
+
+    private Property findOwnedForUpdate(String userId, String id) {
+        Property property = properties.findLockedById(id)
+            .orElseThrow(() -> new AppException(ErrorCode.PROPERTY_NOT_FOUND));
+        if (!property.getLandlord().getId().equals(userId)) {
+            throw new AppException(ErrorCode.NOT_PROPERTY_OWNER);
+        }
+        return property;
+    }
+
+    private void replaceAmenities(Property property, List<Amenity> desired) {
+        var current = propertyAmenities.findAllByProperty_Id(property.getId());
+        var currentIds = current.stream().map(link -> link.getAmenity().getId()).collect(Collectors.toSet());
+        var desiredIds = desired.stream().map(Amenity::getId).collect(Collectors.toSet());
+
+        propertyAmenities.deleteAll(
+            current.stream().filter(link -> !desiredIds.contains(link.getAmenity().getId())).toList()
+        );
+        propertyAmenities.saveAll(
+            desired.stream()
+                .filter(amenity -> !currentIds.contains(amenity.getId()))
+                .map(amenity -> PropertyAmenity.builder().property(property).amenity(amenity).build())
+                .toList()
+        );
     }
 
     private PropertyResponse response(Property property) {

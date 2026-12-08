@@ -2,8 +2,10 @@ package com.tamdaptit.rentalmanagement.property.dto.request;
 
 import java.math.BigDecimal;
 
+import com.tamdaptit.rentalmanagement.rental.dto.request.StrictIntegerDeserializer;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 public record DefaultRoomRequest(
     String roomTypeId,
@@ -13,5 +15,5 @@ public record DefaultRoomRequest(
     @DecimalMin("0") BigDecimal serviceFee,
     @DecimalMin("0") BigDecimal defaultDeposit,
     @DecimalMin(value = "0", inclusive = false) BigDecimal areaM2,
-    @Min(1) Integer maxOccupants
+    @Min(1) @JsonDeserialize(using = StrictIntegerDeserializer.class) Integer maxOccupants
 ) {}

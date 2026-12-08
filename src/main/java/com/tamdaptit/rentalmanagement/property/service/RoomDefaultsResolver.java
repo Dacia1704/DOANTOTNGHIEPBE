@@ -28,13 +28,20 @@ public final class RoomDefaultsResolver {
                 !positive(merged.price()) ||
                 !positive(merged.areaM2()) ||
                 merged.maxOccupants() == null ||
-                merged.maxOccupants() <= 0 ||
-                negative(merged.electricityPrice()) ||
-                negative(merged.waterPrice()) ||
-                negative(merged.serviceFee()) ||
-            negative(merged.defaultDeposit())
+                merged.maxOccupants() <= 0
         ) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Thông tin phòng sau khi áp dụng mặc định không hợp lệ");
+        }
+        if (
+            !nonNegative(merged.electricityPrice()) ||
+                !nonNegative(merged.waterPrice()) ||
+                !nonNegative(merged.serviceFee()) ||
+                !nonNegative(merged.defaultDeposit())
+        ) {
+            throw new AppException(
+                ErrorCode.INVALID_REQUEST,
+                "Phải khai báo giá điện, giá nước, phí dịch vụ và tiền cọc của từng phòng (nhập 0 nếu không thu)"
+            );
         }
 
         return merged;
@@ -48,7 +55,7 @@ public final class RoomDefaultsResolver {
         return value != null && value.signum() > 0;
     }
 
-    private static boolean negative(BigDecimal value) {
-        return value != null && value.signum() < 0;
+    private static boolean nonNegative(BigDecimal value) {
+        return value != null && value.signum() >= 0;
     }
 }
