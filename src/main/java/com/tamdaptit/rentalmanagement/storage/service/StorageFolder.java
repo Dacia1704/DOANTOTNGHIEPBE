@@ -13,6 +13,7 @@ package com.tamdaptit.rentalmanagement.storage.service;
 public final class StorageFolder {
     private static final String USERS = "avatars";
     private static final String ROOMS = "rooms";
+    private static final String PROPERTIES = "properties";
     private static final String REPORTS = "report-evidences";
     private static final String AGREEMENTS = "agreements";
 
@@ -26,6 +27,11 @@ public final class StorageFolder {
     /** Anh cua mot phong. */
     public static String forRoom(String roomId) {
         return ROOMS + "/" + requireId(roomId);
+    }
+
+    /** Anh chung cua mot co so. */
+    public static String forProperty(String propertyId) {
+        return PROPERTIES + "/" + requireId(propertyId);
     }
 
     /** Anh bang chung cua mot bao cao. */

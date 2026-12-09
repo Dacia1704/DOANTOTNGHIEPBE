@@ -1,6 +1,7 @@
 package com.tamdaptit.rentalmanagement.property.service.impl;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -44,6 +45,8 @@ import com.tamdaptit.rentalmanagement.room.repository.RoomImageRepository;
 import com.tamdaptit.rentalmanagement.room.repository.RoomRepository;
 import com.tamdaptit.rentalmanagement.room.repository.RoomTypeRepository;
 import com.tamdaptit.rentalmanagement.storage.service.FileStorageService;
+import com.tamdaptit.rentalmanagement.storage.service.FileStorageService.StoredImage;
+import com.tamdaptit.rentalmanagement.storage.service.StorageFolder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
@@ -52,11 +55,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PropertyServiceImpl implements PropertyService {
+    private static final int MAX_IMAGES_PER_UPLOAD = 10;
+
     private final PropertyRepository properties;
     private final PropertyTypeRepository propertyTypes;
     private final PropertyAmenityRepository propertyAmenities;
@@ -241,6 +247,61 @@ public class PropertyServiceImpl implements PropertyService {
 
     @Override
     @Transactional
+    public List<PropertyResponse.PropertyImageResponse> uploadImages(
+        String userId,
+        String id,
+        List<MultipartFile> files
+    ) {
+        Property property = findOwnedForUpdate(userId, id);
+        if (files == null || files.isEmpty() || files.size() > MAX_IMAGES_PER_UPLOAD) {
+            throw new AppException(ErrorCode.IMAGE_TOO_MANY);
+        }
+
+        int sortOrder = propertyImages.nextSortOrder(id);
+        var stored = storage.uploadAll(StorageFolder.forProperty(id), files);
+        var publicIds = stored.stream().map(StoredImage::publicId).toList();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) {
+                    storage.deleteAll(publicIds);
+                }
+            }
+        });
+
+        var images = new ArrayList<PropertyImage>(stored.size());
+        for (var file : stored) {
+            images.add(
+                PropertyImage.builder()
+                    .property(property)
+                    .url(file.url())
+                    .publicId(file.publicId())
+                    .sortOrder(sortOrder++)
+                    .build()
+            );
+        }
+
+        return propertyImages.saveAllAndFlush(images).stream()
+            .map(propertyMapper::toImageResponse)
+            .toList();
+    }
+
+    @Override
+    @Transactional
+    public void deleteImage(String userId, String id, String imageId) {
+        findOwnedForUpdate(userId, id);
+        var image = propertyImages.findByIdAndProperty_Id(imageId, id)
+            .orElseThrow(() -> new AppException(ErrorCode.PROPERTY_IMAGE_NOT_FOUND));
+        propertyImages.delete(image);
+
+        String publicId = image.getPublicId();
+        if (publicId != null && !publicId.isBlank()) {
+            deleteStoredImagesAfterCommit(List.of(publicId));
+        }
+    }
+
+    @Override
+    @Transactional
     public void delete(String userId, String id) {
         findOwnedForUpdate(userId, id);
         if (listings.existsByProperty_Id(id)) {
@@ -273,15 +334,17 @@ public class PropertyServiceImpl implements PropertyService {
         }
 
         if (!publicIds.isEmpty()) {
-            TransactionSynchronizationManager.registerSynchronization(
-                new TransactionSynchronization() {
-                    @Override
-                    public void afterCommit() {
-                        storage.deleteAll(publicIds);
-                    }
-                }
-            );
+            deleteStoredImagesAfterCommit(publicIds);
         }
+    }
+
+    private void deleteStoredImagesAfterCommit(List<String> publicIds) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                storage.deleteAll(publicIds);
+            }
+        });
     }
 
     @Override

@@ -204,6 +204,7 @@ public enum ErrorCode {
     INVALID_FILE_TYPE(HttpStatus.BAD_REQUEST, "Loại file không được hỗ trợ"),
 
     PROPERTY_NOT_FOUND(HttpStatus.NOT_FOUND, "Cơ sở cho thuê không tồn tại"),
+    PROPERTY_IMAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "Ảnh chung của cơ sở không tồn tại"),
     NOT_PROPERTY_OWNER(HttpStatus.FORBIDDEN, "Bạn không phải chủ cơ sở cho thuê"),
     PROPERTY_IN_USE(HttpStatus.CONFLICT, "Cơ sở có tin đăng hoặc dữ liệu thuê liên quan, không thể xóa"),
     PROPERTY_TYPE_NOT_FOUND(HttpStatus.NOT_FOUND, "Loại bất động sản không tồn tại"),

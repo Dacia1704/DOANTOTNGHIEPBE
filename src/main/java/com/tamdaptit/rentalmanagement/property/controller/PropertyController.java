@@ -1,6 +1,7 @@
 package com.tamdaptit.rentalmanagement.property.controller;
 
 import java.security.Principal;
+import java.util.List;
 
 import com.tamdaptit.rentalmanagement.common.dto.ApiResponse;
 import com.tamdaptit.rentalmanagement.common.dto.PageResponse;
@@ -15,6 +16,7 @@ import jakarta.validation.Valid;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/properties")
@@ -86,6 +89,26 @@ public class PropertyController {
     @Operation(summary = "Chi tiết cơ sở của chủ trọ")
     public ApiResponse<PropertyResponse> get(Principal principal, @PathVariable String id) {
         return ApiResponse.success("Lấy cơ sở thành công", properties.get(principal.getName(), id));
+    }
+
+    @PostMapping(value = "/{id}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Tải ảnh chung lên cơ sở cho thuê")
+    public ApiResponse<List<PropertyResponse.PropertyImageResponse>> uploadImages(
+        Principal principal,
+        @PathVariable String id,
+        @RequestParam("files") List<MultipartFile> files
+    ) {
+        return ApiResponse.success(
+            "Tải ảnh chung của cơ sở thành công",
+            properties.uploadImages(principal.getName(), id, files)
+        );
+    }
+
+    @DeleteMapping("/{id}/images/{imageId}")
+    @Operation(summary = "Xóa một ảnh chung của cơ sở cho thuê")
+    public ApiResponse<Void> deleteImage(Principal principal, @PathVariable String id, @PathVariable String imageId) {
+        properties.deleteImage(principal.getName(), id, imageId);
+        return ApiResponse.success("Xóa ảnh chung của cơ sở thành công", null);
     }
 
     @DeleteMapping("/{id}")
